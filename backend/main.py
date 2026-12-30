@@ -1,7 +1,12 @@
+from email.policy import HTTP
+from re import S
+
+from click import group
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
-
-from database import delete_group, delete_member, fetch_all_members, fetch_member, insert_group, fetch_all_groups, fetch_group, insert_member, update_group, update_member
+from datetime import datetime
+from enum import Enum
+from database import delete_group, delete_member, delete_session, fetch_all_members, fetch_member, fetch_session, insert_group, fetch_all_groups, fetch_group, insert_member, insert_session, update_group, update_member, update_session
 
 app = FastAPI()
 
@@ -27,6 +32,28 @@ class Member(BaseModel):
     group_id: int
     name: str
     role: str
+
+
+class SessionStatus(str, Enum):
+    SCHEDULED = "scheduled"
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
+
+
+class SessionCreate(BaseModel):
+    title: str
+    description: str
+    scheduled_at: datetime
+
+
+class SessionUpdate(SessionCreate):
+    status: SessionStatus
+
+
+class Session(SessionUpdate):
+    id: int
+    group_id: int
+    created_at: datetime
 
 
 @app.get("/health")
@@ -213,3 +240,71 @@ def remove_member(group_id: int, member_id: int):
         )
 
     return {"message": "Member deleted successfully"}
+
+
+def row_to_session(row):
+    return Session(
+        id=row[0],
+        group_id=row[1],
+        title=row[2],
+        description=row[3],
+        scheduled_at=row[4],
+        status=row[5],
+        created_at=row[6]
+    )
+
+
+@app.post("/groups/{group_id}/sessions")
+def create_session(group_id: int, session: SessionCreate):
+    if fetch_group(group_id) is None:
+        raise HTTPException(404, "Group not found")
+
+    session_id = insert_session(
+        group_id,
+        session.title,
+        session.description,
+        session.scheduled_at.isoformat()
+    )
+    if session_id is None:
+        raise HTTPException(500, "Failed to create session")
+
+    row = fetch_session(group_id, session_id)
+
+    return row_to_session(row)
+
+
+@app.get("/groups/{group_id}/sessions/{session_id}")
+def get_session(group_id: int, session_id: int):
+    row = fetch_session(group_id, session_id)
+
+    if row is None:
+        raise HTTPException(404, "Session not found")
+
+    return row_to_session(row)
+
+
+@app.put("/groups/{group_id}/sessions/{session_id}")
+def edit_session(group_id: int, session_id: int, session: SessionUpdate):
+    affected_rows = update_session(
+        group_id,
+        session_id,
+        session.title,
+        session.description,
+        session.scheduled_at.isoformat(),
+        session.status.value
+    )
+
+    if affected_rows == 0:
+        raise HTTPException(404, "Session not found")
+
+    return row_to_session(fetch_session(group_id, session_id))
+
+
+@app.delete("/groups/{group_id}/sessions/{session_id}")
+def remove_session(group_id: int, session_id: int):
+    affected_rows = delete_session(group_id, session_id)
+
+    if affected_rows == 0:
+        raise HTTPException(404, "Session not found")
+
+    return {"message": "Session deleted successfully"}

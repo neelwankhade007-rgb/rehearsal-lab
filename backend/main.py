@@ -143,5 +143,3 @@ def create_member(group_id: int, member: MemberCreate):
     )
 
 
-@app.get("/groups/{group_id}/members")
-def fetch_all_members(group_id)

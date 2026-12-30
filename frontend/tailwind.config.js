@@ -1,0 +1,80 @@
+import forms from '@tailwindcss/forms';
+
+/** @type {import('tailwindcss').Config} */
+export default {
+  content: ['./index.html', './src/**/*.{js,jsx,ts,tsx}'],
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        primary: '#214373',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#D6E3FF',
+        'on-primary-container': '#06305F',
+        secondary: '#545F74',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#E8E7EC',
+        'on-secondary-container': '#1A1C1F',
+        error: '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#93000A',
+        surface: '#FAF9FD',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F4F3F8',
+        'surface-container': '#EEEDF2',
+        'surface-container-high': '#E8E7EC',
+        'on-surface': '#1A1C1F',
+        'on-surface-variant': '#43474F',
+        outline: '#747780',
+        'outline-variant': '#C3C6D0',
+      },
+      borderRadius: {
+        sm: '4px',
+        DEFAULT: '6px',
+        md: '8px',
+        lg: '12px',
+        full: '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        section: '40px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        headline: ['"Wix Madefor Display"', 'sans-serif'],
+        title: ['"Lato"', 'sans-serif'],
+        body: ['"Lato"', 'sans-serif'],
+        label: ['"Lato"', 'sans-serif'],
+        mono: ['"Red Hat Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '700' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '700' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '700' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'ease-out',
+      },
+    },
+  },
+  plugins: [forms],
+};

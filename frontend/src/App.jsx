@@ -244,6 +244,8 @@ export default function App() {
           };
         }),
       }));
+    } else if (payload.type === 'feedback' && typeof payload.execute === 'function') {
+      payload.execute();
     }
 
     setConfirmState({ open: false, title: '', message: '', payload: null });
@@ -276,6 +278,7 @@ export default function App() {
 
           {view === 'session' ? (
             <SessionDetailView
+              groupId={selectedGroup?.id ?? null}
               session={selectedSession}
               objectUrls={objectUrlsRef.current}
               onBack={() => {
@@ -299,8 +302,16 @@ export default function App() {
                 setConfirmState({
                   open: true,
                   title: 'Delete recording?',
-                  message: `Delete "${rec.name}" from this session?`,
+                  message: `Delete "${rec.original_filename ?? rec.name}" from this session?`,
                   payload: { type: 'recording', id: rec.id },
+                })
+              }
+              onRequestDeleteFeedback={(item, execute) =>
+                setConfirmState({
+                  open: true,
+                  title: 'Delete feedback?',
+                  message: `Delete feedback "${item.comment}"?`,
+                  payload: { type: 'feedback', id: item.id, execute },
                 })
               }
             />

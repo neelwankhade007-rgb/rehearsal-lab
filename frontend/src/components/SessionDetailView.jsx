@@ -1,6 +1,8 @@
-import { formatBytes, formatDateTime, statusBadgeClasses } from '../utils/format';
+import { formatDateTime, statusBadgeClasses } from '../utils/format';
+import RecordingCard from './RecordingCard';
 
 export default function SessionDetailView({
+  groupId,
   session,
   objectUrls,
   onBack,
@@ -8,6 +10,7 @@ export default function SessionDetailView({
   onDeleteSession,
   onUploadRecording,
   onDeleteRecording,
+  onRequestDeleteFeedback,
 }) {
   if (!session) {
     return (
@@ -53,6 +56,7 @@ export default function SessionDetailView({
   }
 
   const recordings = session.recordings || [];
+  const scheduledValue = session.scheduled_at ?? session.scheduledAt;
 
   return (
     <div className="flex flex-col gap-gutter-lg">
@@ -85,7 +89,7 @@ export default function SessionDetailView({
               </span>
             </div>
             <p className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
-              {formatDateTime(session.scheduledAt)}
+              {formatDateTime(scheduledValue)}
             </p>
           </div>
           <div className="flex items-center gap-gutter-sm shrink-0">
@@ -147,32 +151,22 @@ export default function SessionDetailView({
         ) : (
           <div className="flex flex-col gap-gutter-sm">
             {recordings.map((rec) => {
-              const src = objectUrls.get(rec.id) || '';
+              const localUrl = objectUrls?.get(rec.id);
+              const audioSrc =
+                localUrl ||
+                (groupId != null && session.id != null && rec.id != null
+                  ? `/api/groups/${groupId}/sessions/${session.id}/recordings/${rec.id}/audio`
+                  : '');
               return (
-                <div
+                <RecordingCard
                   key={rec.id}
-                  className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm"
-                >
-                  <div className="flex items-start justify-between gap-gutter-md">
-                    <div className="flex flex-col gap-gutter-xs min-w-0">
-                      <span className="font-title text-title-md text-on-surface truncate">
-                        {rec.name}
-                      </span>
-                      <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
-                        {formatBytes(rec.size)} • {rec.uploadedAt}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteRecording(rec)}
-                      aria-label={`Delete ${rec.name}`}
-                      className="p-gutter-xs rounded text-on-surface-variant hover:bg-error-container hover:text-on-error-container shrink-0"
-                    >
-                      <span className="material-symbols-outlined text-headline-md">delete</span>
-                    </button>
-                  </div>
-                  <audio controls className="w-full" src={src || undefined} />
-                </div>
+                  groupId={groupId}
+                  sessionId={session.id}
+                  recording={rec}
+                  audioSrc={audioSrc}
+                  onDeleteRecording={onDeleteRecording}
+                  onRequestDeleteFeedback={onRequestDeleteFeedback}
+                />
               );
             })}
           </div>

@@ -4,36 +4,14 @@ from models.session import SessionCreate, Session, SessionUpdate
 from models.recording import Recording
 from models.feedback import FeedbackCreate, Feedback, FeedbackUpdate, FeedbackStatusUpdate
 
+from repositories.group import insert_group, fetch_all_groups, fetch_group, update_group, delete_group
+from repositories.member import insert_member, fetch_all_members, fetch_member, update_member, delete_member
+from repositories.session import insert_session, fetch_all_sessions, fetch_session, update_session, delete_session
+from repositories. recording import insert_recording, fetch_all_recordings, fetch_recording, delete_recording
+from repositories.feedback import insert_feedback, fetch_all_feedback, fetch_feedback, update_feedback, delete_feedback, update_feedback_status
+
 from pathlib import Path
 from uuid import uuid4
-
-from database import (
-    delete_feedback,
-    delete_group,
-    delete_member,
-    delete_recording,
-    delete_session,
-    fetch_all_feedback,
-    fetch_all_groups,
-    fetch_all_members,
-    fetch_all_recordings,
-    fetch_all_sessions,
-    fetch_feedback,
-    fetch_group,
-    fetch_member,
-    fetch_recording,
-    fetch_session,
-    insert_feedback,
-    insert_group,
-    insert_member,
-    insert_recording,
-    insert_session,
-    update_feedback,
-    update_feedback_status,
-    update_group,
-    update_member,
-    update_session,
-)
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 

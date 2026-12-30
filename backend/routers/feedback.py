@@ -13,7 +13,7 @@ from repositories.feedback import (
     update_feedback,
     update_feedback_status,
 )
-from routers.recordings import require_recording
+from utils.validators import require_recording
 
 router = APIRouter(
     prefix="/groups/{group_id}/sessions/{session_id}/recordings/{recording_id}/feedback",

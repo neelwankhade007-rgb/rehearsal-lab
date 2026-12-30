@@ -1,14 +1,9 @@
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-from database import delete_group, insert_group, fetch_all_groups, fetch_group, update_group
+from database import delete_group, insert_group, fetch_all_groups, fetch_group, insert_member, update_group
 
 app = FastAPI()
-
-
-@app.get("/health")
-def health():
-    return {"status": "healthy"}
 
 
 class GroupCreate(BaseModel):
@@ -22,9 +17,32 @@ class Group(BaseModel):
     description: str
 
 
+class MemberCreate(BaseModel):
+    name: str
+    role: str
+
+
+class Member(BaseModel):
+    id: int
+    group_id: int
+    name: str
+    role: str
+
+
+@app.get("/health")
+def health():
+    return {"status": "healthy"}
+
+
 @app.post("/groups")
 def create_group(group: GroupCreate):
     group_id = insert_group(group.name, group.description)
+
+    if group_id is None:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to create group"
+        )
 
     return Group(
         id=group_id, 
@@ -96,3 +114,34 @@ def remove_group(group_id: int):
         )
 
     return {"message": "Group deleted successfully"}
+
+
+@app.post("/groups/{group_id}/members")
+def create_member(group_id: int, member: MemberCreate):
+
+    if fetch_group(group_id) is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Group not found"
+        )
+
+    member_id = insert_member(
+        group_id, member.name, member.role
+    )
+
+    if member_id is None:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to create member"
+        )
+
+    return Member(
+        id=member_id,
+        group_id=group_id,
+        name=member.name,
+        role=member.role
+    )
+
+
+@app.get("/groups/{group_id}/members")
+def fetch_all_members(group_id)

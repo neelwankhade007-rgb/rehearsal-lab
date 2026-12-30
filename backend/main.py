@@ -1,14 +1,22 @@
-from email.policy import HTTP
-from re import S
+from genericpath import exists
 
-from click import group
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, UploadFile, File
 from pydantic import BaseModel
 from datetime import datetime
 from enum import Enum
-from database import delete_group, delete_member, delete_session, fetch_all_members, fetch_member, fetch_session, insert_group, fetch_all_groups, fetch_group, insert_member, insert_session, update_group, update_member, update_session
+from pathlib import Path
+from uuid import uuid4
+
+from database import delete_group, delete_member, delete_session, fetch_all_members, fetch_member, fetch_session, insert_group, fetch_all_groups, fetch_group, insert_member, insert_recording, insert_session, update_group, update_member, update_session
 
 app = FastAPI()
+
+UPLOAD_DIR = Path(__file__).resolve().parent / "uploads"
+UPLOAD_DIR.mkdir(exist_ok=True)
+
+ALLOWED_EXTENSIONS = {".mp3", ".wav", ".ogg", ".flac", ".opus", ".aac"}
+
+MAX_FILE_SIZE = 50 * 1024 * 1024
 
 
 class GroupCreate(BaseModel):
@@ -308,3 +316,60 @@ def remove_session(group_id: int, session_id: int):
         raise HTTPException(404, "Session not found")
 
     return {"message": "Session deleted successfully"}
+
+
+@app.post("/groups/{group_id}/sessions/{session_id}/recordings")
+def upload_recordings(
+    group_id: int,
+    session_id: int,
+    file: UploadFile = File(...)
+):
+    if fetch_session(group_id, session_id) is None:
+        raise HTTPException(404, "Session not found")
+
+    original_filename = file.filename or "unknown"
+    extension = Path(original_filename).suffix.lower()
+
+    if extension not in ALLOWED_EXTENSIONS:
+        raise HTTPException(400, "Unsupported file format")
+
+    stored_filename = f"{uuid4()}{extension}"
+    file_path = UPLOAD_DIR / stored_filename
+
+    file_size = 0
+
+    try:
+        with file_path.open("wb") as destination:
+            while chunk := file.file.read(1024 * 1024):
+                file_size += len(chunk)
+
+                if file_size > MAX_FILE_SIZE:
+                    raise HTTPException(413, "File exceeds 50 MB")
+
+                destination.write(chunk)
+
+            if file_size == 0:
+                raise HTTPException(400, "Empty file")
+
+            recording_id = insert_recording(
+                session_id,
+                original_filename,
+                stored_filename,
+                file_size,
+                file.content_type or "application/octet-stream"
+            )
+
+    except Exception:
+        file_path.unlink(missing_ok=True)
+        raise
+
+    finally:
+        file.file.close()
+
+    return {
+        "id": recording_id,
+        "session_id": session_id,
+        "filename": original_filename,
+        "file_size": file_size,
+        "message": "Recording uploaded successfully"
+    }

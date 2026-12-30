@@ -47,6 +47,20 @@ cursor.execute("""
 """)
 
 
+cursor.execute("""
+    CREATE TABLE IF NOT EXISTS recordings (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id INTEGER NOT NULL,
+        original_filename TEXT NOT NULL,
+        stored_filename TEXT NOT NULL UNIQUE,
+        file_size INTEGER NOT NULL,
+        content_type TEXT NOT NULL,
+        uploaded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (session_id) REFERENCES sessions(id)
+            ON DELETE CASCADE
+    )
+""")
+
 connection.commit()
 connection.close()
 
@@ -283,3 +297,30 @@ def delete_session(group_id: int, session_id: int):
     connection.commit()
     connection.close()
     return affected_rows
+
+
+def insert_recording(session_id: int, original_filename: str,
+                     stored_filename: str, file_size: int,
+                     content_type: str):
+    connection = get_connection()
+
+    try:
+        cursor = connection.cursor()
+
+        cursor.execute("""
+            INSERT INTO recordings (
+                session_id, original_filename,
+                stored_filename, file_size, content_type
+            ) VALUES (?, ?, ?, ?, ?)
+        """, (
+            session_id, original_filename,
+            stored_filename, file_size, content_type
+        ))
+
+        recording_id = cursor.lastrowid
+        connection.commit()
+
+        return recording_id
+
+    finally:
+        connection.close()

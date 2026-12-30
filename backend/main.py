@@ -1,6 +1,5 @@
 from datetime import datetime
 from enum import Enum
-from multiprocessing import freeze_support
 from pathlib import Path
 from uuid import uuid4
 
@@ -24,7 +23,7 @@ from database import (
     insert_member,
     insert_recording,
     insert_session,
-    update_feedback,
+    update_feedback_status,
     update_group,
     update_member,
     update_session,
@@ -43,12 +42,12 @@ ALLOWED_EXTENSIONS = {".mp3", ".wav", ".ogg", ".flac", ".opus", ".aac"}
 MAX_FILE_SIZE = 50 * 1024 * 1024
 
 FEEDBACK_ROUTE = (
-    "/groups/{group_id}/sessions/{session_id}"
-    "/recordings/{recording_id}/feedback"
+    "/groups/{group_id}/sessions/{session_id}/recordings/{recording_id}/feedback"
 )
 
 
 # Models ------------------------
+
 
 class GroupCreate(BaseModel):
     name: str
@@ -119,12 +118,18 @@ class Feedback(FeedbackUpdate):
     recording_id: int
     created_at: datetime
 
+
+class FeedbackStatusUpdate(BaseModel):
+    is_resolved: bool
+
+
 # --------------------------------------
 
 
 @app.get("/health")
 def health():
     return {"status": "healthy"}
+
 
 # -----------------------------------------
 
@@ -175,7 +180,8 @@ def remove_group(group_id: int):
 
     return {"message": "Group deleted successfully"}
 
- # -----------------------------------------------------------
+
+# -----------------------------------------------------------
 
 
 @app.post("/groups/{group_id}/members")
@@ -233,6 +239,7 @@ def remove_member(group_id: int, member_id: int):
 
     return {"message": "Member deleted successfully"}
 
+
 # ----------------------------------------------------
 
 
@@ -246,6 +253,7 @@ def row_to_session(row):
         status=row[5],
         created_at=row[6],
     )
+
 
 # -----------------------------------------
 
@@ -422,7 +430,8 @@ def remove_recording(group_id: int, session_id: int, recording_id: int):
 
     return {"message": "Recording deleted successfully"}
 
- # -----------------------------------------------------------
+
+# -----------------------------------------------------------
 
 
 def row_to_feedback(row):
@@ -432,32 +441,29 @@ def row_to_feedback(row):
         timestamp_seconds=row[2],
         comment=row[3],
         is_resolved=bool(row[4]),
-        created_at=row[5]
+        created_at=row[5],
     )
 
 
 @app.post(FEEDBACK_ROUTE)
-def create_feedback(group_id: int, session_id: int, recording_id: int, feedback: FeedbackCreate):
+def create_feedback(
+    group_id: int, session_id: int, recording_id: int, feedback: FeedbackCreate
+):
     require_recording(group_id, session_id, recording_id)
 
     feedback_id = insert_feedback(
-        recording_id,
-        feedback.timestamp_seconds,
-        feedback.comment
+        recording_id, feedback.timestamp_seconds, feedback.comment
     )
 
     if feedback_id is None:
-            raise HTTPException(500, "Failed to create feedback")
+        raise HTTPException(500, "Failed to create feedback")
 
-    return row_to_feedback(
-        fetch_feedback(recording_id, feedback_id)
-    )
+    return row_to_feedback(fetch_feedback(recording_id, feedback_id))
 
 
 @app.get(FEEDBACK_ROUTE)
 @app.get(FEEDBACK_ROUTE)
-def get_all_feedback(group_id: int, session_id: int,
-                     recording_id: int):
+def get_all_feedback(group_id: int, session_id: int, recording_id: int):
 
     require_recording(group_id, session_id, recording_id)
 
@@ -480,9 +486,13 @@ def get_feedback(group_id: int, session_id: int, recording_id: int, feedback_id:
 
 
 @app.put(FEEDBACK_ROUTE + "/{feedback_id}")
-def edit_feedback(group_id: int, session_id: int,
-                  recording_id: int, feedback_id: int,
-                  feedback: FeedbackUpdate):
+def edit_feedback(
+    group_id: int,
+    session_id: int,
+    recording_id: int,
+    feedback_id: int,
+    feedback: FeedbackUpdate,
+):
 
     require_recording(group_id, session_id, recording_id)
 
@@ -491,20 +501,19 @@ def edit_feedback(group_id: int, session_id: int,
         feedback_id,
         feedback.timestamp_seconds,
         feedback.comment,
-        feedback.is_resolved
+        feedback.is_resolved,
     )
 
     if affected_rows == 0:
         raise HTTPException(404, "Feedback not found")
 
-    return row_to_feedback(
-        fetch_feedback(recording_id, feedback_id)
-    )
+    return row_to_feedback(fetch_feedback(recording_id, feedback_id))
 
 
 @app.delete(FEEDBACK_ROUTE + "/{feedback_id}")
-def remove_feedback(group_id: int, session_id: int,
-                    recording_id: int, feedback_id: int):
+def remove_feedback(
+    group_id: int, session_id: int, recording_id: int, feedback_id: int
+):
 
     require_recording(group_id, session_id, recording_id)
 
@@ -515,3 +524,22 @@ def remove_feedback(group_id: int, session_id: int,
 
     return {"message": "Feedback deleted successfully"}
 
+
+@app.patch(FEEDBACK_ROUTE + "/{feedback_id}/status")
+def change_feedback(
+    group_id: int,
+    session_id: int,
+    recording_id: int,
+    feedback_id: int,
+    feedback: FeedbackStatusUpdate,
+):
+    require_recording(group_id, session_id, recording_id)
+
+    affected_rows = update_feedback_status(
+        recording_id, feedback_id, feedback.is_resolved
+    )
+
+    if affected_rows == 0:
+        raise HTTPException(404, "Feedback not found")
+
+    return row_to_feedback(fetch_feedback(recording_id, feedback_id))

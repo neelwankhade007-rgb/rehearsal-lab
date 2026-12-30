@@ -88,6 +88,7 @@ connection.close()
 
 # GROUPS FUNCTIONS -----------------------------------
 
+
 def insert_group(name: str, description: str) -> int:
     connection = get_connection()
     cursor = connection.cursor()
@@ -185,6 +186,7 @@ def insert_member(group_id: int, name: str, role: str):
 
 # MEMBERS FUNCTIONS -----------------------------------
 
+
 def fetch_all_members(group_id: int):
     connection = get_connection()
     cursor = connection.cursor()
@@ -244,6 +246,7 @@ def delete_member(group_id: int, member_id: int):
 
 # SESSION FUNCTIONS -----------------------------------
 
+
 def insert_session(group_id: int, title: str, description: str, scheduled_at: str):
     connection = get_connection()
     cursor = connection.cursor()
@@ -252,7 +255,7 @@ def insert_session(group_id: int, title: str, description: str, scheduled_at: st
         """INSERT INTO sessions
         (group_id, title, description, scheduled_at)
         VALUES (?, ?, ?, ?)""",
-        (group_id, title, description, scheduled_at)
+        (group_id, title, description, scheduled_at),
     )
 
     session_id = cursor.lastrowid
@@ -267,10 +270,7 @@ def fetch_all_sessions(group_id: int):
     connection = get_connection()
     cursor = connection.cursor()
 
-    cursor.execute(
-        "SELECT * FROM sessions WHERE group_id = ?",
-        (group_id,)
-    )
+    cursor.execute("SELECT * FROM sessions WHERE group_id = ?", (group_id,))
 
     rows = cursor.fetchall()
     connection.close()
@@ -282,8 +282,7 @@ def fetch_session(group_id: int, session_id: int):
     cursor = connection.cursor()
 
     cursor.execute(
-        "SELECT * FROM sessions WHERE group_id = ? AND id = ?",
-        (group_id, session_id)
+        "SELECT * FROM sessions WHERE group_id = ? AND id = ?", (group_id, session_id)
     )
 
     row = cursor.fetchone()
@@ -291,9 +290,14 @@ def fetch_session(group_id: int, session_id: int):
     return row
 
 
-def update_session(group_id: int, session_id: int,
-                   title: str, description: str,
-                   scheduled_at: str, status: str):
+def update_session(
+    group_id: int,
+    session_id: int,
+    title: str,
+    description: str,
+    scheduled_at: str,
+    status: str,
+):
     connection = get_connection()
     cursor = connection.cursor()
 
@@ -301,8 +305,7 @@ def update_session(group_id: int, session_id: int,
         """UPDATE sessions
         SET title = ?, description = ?, scheduled_at = ?, status = ?
         WHERE group_id = ? AND id = ?""",
-        (title, description, scheduled_at, status,
-         group_id, session_id)
+        (title, description, scheduled_at, status, group_id, session_id),
     )
 
     affected_rows = cursor.rowcount
@@ -316,8 +319,7 @@ def delete_session(group_id: int, session_id: int):
     cursor = connection.cursor()
 
     cursor.execute(
-        "DELETE FROM sessions WHERE group_id = ? AND id = ?",
-        (group_id, session_id)
+        "DELETE FROM sessions WHERE group_id = ? AND id = ?", (group_id, session_id)
     )
 
     affected_rows = cursor.rowcount
@@ -328,23 +330,28 @@ def delete_session(group_id: int, session_id: int):
 
 # RECORDINGS FUNCTIONS -----------------------------------
 
-def insert_recording(session_id: int, original_filename: str,
-                     stored_filename: str, file_size: int,
-                     content_type: str):
+
+def insert_recording(
+    session_id: int,
+    original_filename: str,
+    stored_filename: str,
+    file_size: int,
+    content_type: str,
+):
     connection = get_connection()
 
     try:
         cursor = connection.cursor()
 
-        cursor.execute("""
+        cursor.execute(
+            """
             INSERT INTO recordings (
                 session_id, original_filename,
                 stored_filename, file_size, content_type
             ) VALUES (?, ?, ?, ?, ?)
-        """, (
-            session_id, original_filename,
-            stored_filename, file_size, content_type
-        ))
+        """,
+            (session_id, original_filename, stored_filename, file_size, content_type),
+        )
 
         recording_id = cursor.lastrowid
         connection.commit()
@@ -359,8 +366,7 @@ def fetch_all_recordings(session_id: int):
     connection = get_connection()
     try:
         return connection.execute(
-            "SELECT * FROM recordings WHERE session_id = ?",
-            (session_id,)
+            "SELECT * FROM recordings WHERE session_id = ?", (session_id,)
         ).fetchall()
     finally:
         connection.close()
@@ -371,7 +377,7 @@ def fetch_recording(session_id: int, recording_id: int):
     try:
         return connection.execute(
             "SELECT * FROM recordings WHERE session_id = ? AND id = ?",
-            (session_id, recording_id)
+            (session_id, recording_id),
         ).fetchone()
     finally:
         connection.close()
@@ -382,7 +388,7 @@ def delete_recording(session_id: int, recording_id: int):
     try:
         cursor = connection.execute(
             "DELETE FROM recordings WHERE session_id = ? AND id = ?",
-            (session_id, recording_id)
+            (session_id, recording_id),
         )
         connection.commit()
         return cursor.rowcount
@@ -392,8 +398,8 @@ def delete_recording(session_id: int, recording_id: int):
 
 # FEEDBACK FUNCTIONS -----------------------------------
 
-def insert_feedback(recording_id: int, timestamp_seconds: float,
-                    comment: str):
+
+def insert_feedback(recording_id: int, timestamp_seconds: float, comment: str):
     connection = get_connection()
 
     try:
@@ -401,7 +407,7 @@ def insert_feedback(recording_id: int, timestamp_seconds: float,
             """INSERT INTO feedback
             (recording_id, timestamp_seconds, comment)
             VALUES (?, ?, ?)""",
-            (recording_id, timestamp_seconds, comment)
+            (recording_id, timestamp_seconds, comment),
         )
 
         connection.commit()
@@ -418,7 +424,7 @@ def fetch_all_feedback(recording_id: int):
             """SELECT * FROM feedback
             WHERE recording_id = ?
             ORDER BY timestamp_seconds ASC""",
-            (recording_id,)
+            (recording_id,),
         ).fetchall()
     finally:
         connection.close()
@@ -430,24 +436,20 @@ def fetch_feedback(recording_id: int, feedback_id: int):
     try:
         return connection.execute(
             "SELECT * FROM feedback WHERE recording_id = ? AND id = ?",
-            (recording_id, feedback_id)
+            (recording_id, feedback_id),
         ).fetchone()
     finally:
         connection.close()
 
 
-def update_feedback(recording_id: int, feedback_id: int,
-                    timestamp_seconds: float, comment: str,
-                    is_resolved: bool):
+def update_feedback_status(recording_id: int, feedback_id: int, is_resolved: bool):
     connection = get_connection()
 
     try:
         cursor = connection.execute(
-            """UPDATE feedback
-            SET timestamp_seconds = ?, comment = ?, is_resolved = ?
+            """UPDATE feedback SET is_resolved = ?
             WHERE recording_id = ? AND id = ?""",
-            (timestamp_seconds, comment, int(is_resolved),
-             recording_id, feedback_id)
+            (int(is_resolved), recording_id, feedback_id),
         )
 
         connection.commit()
@@ -462,7 +464,7 @@ def delete_feedback(recording_id: int, feedback_id: int):
     try:
         cursor = connection.execute(
             "DELETE FROM feedback WHERE recording_id = ? AND id = ?",
-            (recording_id, feedback_id)
+            (recording_id, feedback_id),
         )
 
         connection.commit()

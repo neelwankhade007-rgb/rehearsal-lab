@@ -1,5 +1,9 @@
-from datetime import datetime
-from enum import Enum
+from models.group import GroupCreate, Group
+from models.member import MemberCreate, Member
+from models.session import SessionCreate, Session, SessionUpdate
+from models.recording import Recording
+from models.feedback import FeedbackCreate, Feedback, FeedbackUpdate, FeedbackStatusUpdate
+
 from pathlib import Path
 from uuid import uuid4
 
@@ -32,7 +36,6 @@ from database import (
 )
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
 
 app = FastAPI()
 
@@ -46,86 +49,6 @@ MAX_FILE_SIZE = 50 * 1024 * 1024
 FEEDBACK_ROUTE = (
     "/groups/{group_id}/sessions/{session_id}/recordings/{recording_id}/feedback"
 )
-
-
-# Models ------------------------
-
-
-class GroupCreate(BaseModel):
-    name: str
-    description: str
-
-
-class Group(BaseModel):
-    id: int
-    name: str
-    description: str
-
-
-class MemberCreate(BaseModel):
-    name: str
-    role: str
-
-
-class Member(BaseModel):
-    id: int
-    group_id: int
-    name: str
-    role: str
-
-
-class SessionStatus(str, Enum):
-    SCHEDULED = "scheduled"
-    COMPLETED = "completed"
-    CANCELLED = "cancelled"
-
-
-class SessionCreate(BaseModel):
-    title: str
-    description: str
-    scheduled_at: datetime
-
-
-class SessionUpdate(SessionCreate):
-    status: SessionStatus
-
-
-class Session(SessionUpdate):
-    id: int
-    group_id: int
-    created_at: datetime
-
-
-class Recording(BaseModel):
-    id: int
-    session_id: int
-    original_filename: str
-    stored_filename: str
-    file_size: int
-    content_type: str
-    uploaded_at: datetime
-
-
-class FeedbackCreate(BaseModel):
-    timestamp_seconds: float = Field(ge=0)
-    comment: str = Field(min_length=1)
-
-
-class FeedbackUpdate(FeedbackCreate):
-    is_resolved: bool
-
-
-class Feedback(FeedbackUpdate):
-    id: int
-    recording_id: int
-    created_at: datetime
-
-
-class FeedbackStatusUpdate(BaseModel):
-    is_resolved: bool
-
-
-# --------------------------------------
 
 
 @app.get("/health")

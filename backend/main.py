@@ -1,7 +1,7 @@
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-from database import insert_group, fetch_all_groups, fetch_group
+from database import delete_group, insert_group, fetch_all_groups, fetch_group, update_group
 
 app = FastAPI()
 
@@ -63,3 +63,36 @@ def get_group(group_id: int):
         description=row[2]
     )
 
+@app.put("/groups/{group_id}")
+def edit_group(group_id: int, group: GroupCreate):
+    affected_rows = update_group(
+        group_id,
+        group.name,
+        group.description
+    )
+
+    if affected_rows == 0:
+        raise HTTPException(
+            status_code=404,
+            detail="Group not found"
+        )
+
+    return Group(
+        id=group_id,
+        name=group.name,
+        description=group.description
+    )
+
+@app.delete("/groups/{group_id}")
+def remove_group(group_id: int):
+    affected_rows = delete_group(
+        group_id
+    )
+
+    if affected_rows == 0:
+        raise HTTPException(
+            status_code=404,
+            detail="Group not found"
+        )
+
+    return {"message": "Group deleted successfully"}

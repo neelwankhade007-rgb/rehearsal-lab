@@ -1,7 +1,7 @@
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-from database import delete_group, insert_group, fetch_all_groups, fetch_group, insert_member, update_group
+from database import delete_group, delete_member, fetch_all_members, fetch_member, insert_group, fetch_all_groups, fetch_group, insert_member, update_group, update_member
 
 app = FastAPI()
 
@@ -143,3 +143,73 @@ def create_member(group_id: int, member: MemberCreate):
     )
 
 
+@app.get("/groups/{group_id}/members")
+def get_all_members(group_id: int):
+    if fetch_group(group_id) is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Group not found"
+        )
+
+    rows = fetch_all_members(group_id)
+
+    return [
+        Member(
+            id=row[0],
+            group_id=row[1],
+            name=row[2],
+            role=row[3]
+        )
+        for row in rows
+    ]
+
+
+@app.get("/groups/{group_id}/members/{member_id}")
+def get_member(group_id: int, member_id: int):
+    row = fetch_member(group_id, member_id)
+
+    if row is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Member not found"
+        )
+
+    return Member(
+        id=row[0],
+        group_id=row[1],
+        name=row[2],
+        role=row[3]
+    )
+
+
+@app.put("/groups/{group_id}/members/{member_id}")
+def edit_member(group_id: int, member_id: int, member: MemberCreate):
+    affected_rows = update_member(
+        group_id, member_id, member.name, member.role
+    )
+
+    if affected_rows == 0:
+        raise HTTPException(
+            status_code=404,
+            detail="Member not found"
+        )
+
+    return Member(
+        id=member_id,
+        group_id=group_id,
+        name=member.name,
+        role=member.role
+    )
+
+
+@app.delete("/groups/{group_id}/members/{member_id}")
+def remove_member(group_id: int, member_id: int):
+    affected_rows = delete_member(group_id, member_id)
+
+    if affected_rows == 0:
+        raise HTTPException(
+            status_code=404,
+            detail="Member not found"
+        )
+
+    return {"message": "Member deleted successfully"}

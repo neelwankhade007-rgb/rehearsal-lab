@@ -324,3 +324,38 @@ def insert_recording(session_id: int, original_filename: str,
 
     finally:
         connection.close()
+
+
+def fetch_all_recordings(session_id: int):
+    connection = get_connection()
+    try:
+        return connection.execute(
+            "SELECT * FROM recordings WHERE session_id = ?",
+            (session_id,)
+        ).fetchall()
+    finally:
+        connection.close()
+
+
+def fetch_recording(session_id: int, recording_id: int):
+    connection = get_connection()
+    try:
+        return connection.execute(
+            "SELECT * FROM recordings WHERE session_id = ? AND id = ?",
+            (session_id, recording_id)
+        ).fetchone()
+    finally:
+        connection.close()
+
+
+def delete_recording(session_id: int, recording_id: int):
+    connection = get_connection()
+    try:
+        cursor = connection.execute(
+            "DELETE FROM recordings WHERE session_id = ? AND id = ?",
+            (session_id, recording_id)
+        )
+        connection.commit()
+        return cursor.rowcount
+    finally:
+        connection.close()

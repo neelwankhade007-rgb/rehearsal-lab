@@ -1,13 +1,31 @@
-from genericpath import exists
-
-from fastapi import FastAPI, HTTPException, UploadFile, File
-from pydantic import BaseModel
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
 from uuid import uuid4
 
-from database import delete_group, delete_member, delete_session, fetch_all_members, fetch_member, fetch_session, insert_group, fetch_all_groups, fetch_group, insert_member, insert_recording, insert_session, update_group, update_member, update_session
+from database import (
+    delete_group,
+    delete_member,
+    delete_recording,
+    delete_session,
+    fetch_all_groups,
+    fetch_all_members,
+    fetch_all_recordings,
+    fetch_group,
+    fetch_member,
+    fetch_recording,
+    fetch_session,
+    insert_group,
+    insert_member,
+    insert_recording,
+    insert_session,
+    update_group,
+    update_member,
+    update_session,
+)
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
 
 app = FastAPI()
 
@@ -64,6 +82,16 @@ class Session(SessionUpdate):
     created_at: datetime
 
 
+class Recording(BaseModel):
+    id: int
+    session_id: int
+    original_filename: str
+    stored_filename: str
+    file_size: int
+    content_type: str
+    uploaded_at: datetime
+
+
 @app.get("/health")
 def health():
     return {"status": "healthy"}
@@ -74,30 +102,16 @@ def create_group(group: GroupCreate):
     group_id = insert_group(group.name, group.description)
 
     if group_id is None:
-        raise HTTPException(
-            status_code=500,
-            detail="Failed to create group"
-        )
+        raise HTTPException(status_code=500, detail="Failed to create group")
 
-    return Group(
-        id=group_id, 
-        name=group.name, 
-        description=group.description
-    )
+    return Group(id=group_id, name=group.name, description=group.description)
 
 
 @app.get("/groups")
 def get_all_groups():
     rows = fetch_all_groups()
 
-    return [
-        Group(
-            id=row[0],
-            name=row[1],
-            description=row[2]
-        )
-        for row in rows
-    ]
+    return [Group(id=row[0], name=row[1], description=row[2]) for row in rows]
 
 
 @app.get("/groups/{group_id}")
@@ -105,48 +119,27 @@ def get_group(group_id: int):
     row = fetch_group(group_id)
 
     if row is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Group not found"
-        )
+        raise HTTPException(status_code=404, detail="Group not found")
 
-    return Group(
-        id=row[0],
-        name=row[1],
-        description=row[2]
-    )
+    return Group(id=row[0], name=row[1], description=row[2])
+
 
 @app.put("/groups/{group_id}")
 def edit_group(group_id: int, group: GroupCreate):
-    affected_rows = update_group(
-        group_id,
-        group.name,
-        group.description
-    )
+    affected_rows = update_group(group_id, group.name, group.description)
 
     if affected_rows == 0:
-        raise HTTPException(
-            status_code=404,
-            detail="Group not found"
-        )
+        raise HTTPException(status_code=404, detail="Group not found")
 
-    return Group(
-        id=group_id,
-        name=group.name,
-        description=group.description
-    )
+    return Group(id=group_id, name=group.name, description=group.description)
+
 
 @app.delete("/groups/{group_id}")
 def remove_group(group_id: int):
-    affected_rows = delete_group(
-        group_id
-    )
+    affected_rows = delete_group(group_id)
 
     if affected_rows == 0:
-        raise HTTPException(
-            status_code=404,
-            detail="Group not found"
-        )
+        raise HTTPException(status_code=404, detail="Group not found")
 
     return {"message": "Group deleted successfully"}
 
@@ -155,47 +148,25 @@ def remove_group(group_id: int):
 def create_member(group_id: int, member: MemberCreate):
 
     if fetch_group(group_id) is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Group not found"
-        )
+        raise HTTPException(status_code=404, detail="Group not found")
 
-    member_id = insert_member(
-        group_id, member.name, member.role
-    )
+    member_id = insert_member(group_id, member.name, member.role)
 
     if member_id is None:
-        raise HTTPException(
-            status_code=500,
-            detail="Failed to create member"
-        )
+        raise HTTPException(status_code=500, detail="Failed to create member")
 
-    return Member(
-        id=member_id,
-        group_id=group_id,
-        name=member.name,
-        role=member.role
-    )
+    return Member(id=member_id, group_id=group_id, name=member.name, role=member.role)
 
 
 @app.get("/groups/{group_id}/members")
 def get_all_members(group_id: int):
     if fetch_group(group_id) is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Group not found"
-        )
+        raise HTTPException(status_code=404, detail="Group not found")
 
     rows = fetch_all_members(group_id)
 
     return [
-        Member(
-            id=row[0],
-            group_id=row[1],
-            name=row[2],
-            role=row[3]
-        )
-        for row in rows
+        Member(id=row[0], group_id=row[1], name=row[2], role=row[3]) for row in rows
     ]
 
 
@@ -204,37 +175,19 @@ def get_member(group_id: int, member_id: int):
     row = fetch_member(group_id, member_id)
 
     if row is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Member not found"
-        )
+        raise HTTPException(status_code=404, detail="Member not found")
 
-    return Member(
-        id=row[0],
-        group_id=row[1],
-        name=row[2],
-        role=row[3]
-    )
+    return Member(id=row[0], group_id=row[1], name=row[2], role=row[3])
 
 
 @app.put("/groups/{group_id}/members/{member_id}")
 def edit_member(group_id: int, member_id: int, member: MemberCreate):
-    affected_rows = update_member(
-        group_id, member_id, member.name, member.role
-    )
+    affected_rows = update_member(group_id, member_id, member.name, member.role)
 
     if affected_rows == 0:
-        raise HTTPException(
-            status_code=404,
-            detail="Member not found"
-        )
+        raise HTTPException(status_code=404, detail="Member not found")
 
-    return Member(
-        id=member_id,
-        group_id=group_id,
-        name=member.name,
-        role=member.role
-    )
+    return Member(id=member_id, group_id=group_id, name=member.name, role=member.role)
 
 
 @app.delete("/groups/{group_id}/members/{member_id}")
@@ -242,10 +195,7 @@ def remove_member(group_id: int, member_id: int):
     affected_rows = delete_member(group_id, member_id)
 
     if affected_rows == 0:
-        raise HTTPException(
-            status_code=404,
-            detail="Member not found"
-        )
+        raise HTTPException(status_code=404, detail="Member not found")
 
     return {"message": "Member deleted successfully"}
 
@@ -258,7 +208,7 @@ def row_to_session(row):
         description=row[3],
         scheduled_at=row[4],
         status=row[5],
-        created_at=row[6]
+        created_at=row[6],
     )
 
 
@@ -268,10 +218,7 @@ def create_session(group_id: int, session: SessionCreate):
         raise HTTPException(404, "Group not found")
 
     session_id = insert_session(
-        group_id,
-        session.title,
-        session.description,
-        session.scheduled_at.isoformat()
+        group_id, session.title, session.description, session.scheduled_at.isoformat()
     )
     if session_id is None:
         raise HTTPException(500, "Failed to create session")
@@ -299,7 +246,7 @@ def edit_session(group_id: int, session_id: int, session: SessionUpdate):
         session.title,
         session.description,
         session.scheduled_at.isoformat(),
-        session.status.value
+        session.status.value,
     )
 
     if affected_rows == 0:
@@ -319,11 +266,7 @@ def remove_session(group_id: int, session_id: int):
 
 
 @app.post("/groups/{group_id}/sessions/{session_id}/recordings")
-def upload_recordings(
-    group_id: int,
-    session_id: int,
-    file: UploadFile = File(...)
-):
+def upload_recordings(group_id: int, session_id: int, file: UploadFile = File(...)):
     if fetch_session(group_id, session_id) is None:
         raise HTTPException(404, "Session not found")
 
@@ -356,7 +299,7 @@ def upload_recordings(
                 original_filename,
                 stored_filename,
                 file_size,
-                file.content_type or "application/octet-stream"
+                file.content_type or "application/octet-stream",
             )
 
     except Exception:
@@ -371,5 +314,69 @@ def upload_recordings(
         "session_id": session_id,
         "filename": original_filename,
         "file_size": file_size,
-        "message": "Recording uploaded successfully"
+        "message": "Recording uploaded successfully",
     }
+
+
+def row_to_recording(row):
+    return Recording(
+        id=row[0],
+        session_id=row[1],
+        original_filename=row[2],
+        stored_filename=row[3],
+        file_size=row[4],
+        content_type=row[5],
+        uploaded_at=row[6],
+    )
+
+
+def require_recording(group_id, session_id, recording_id):
+    if fetch_session(group_id, session_id) is None:
+        raise HTTPException(404, "Session not found")
+
+    row = fetch_recording(session_id, recording_id)
+
+    if row is None:
+        raise HTTPException(404, "Recording not found")
+
+    return row_to_recording(row)
+
+
+@app.get("/groups/{group_id}/sessions/{session_id}/recordings")
+def get_all_recordings(group_id: int, session_id: int):
+    if fetch_session(group_id, session_id) is None:
+        raise HTTPException(404, "Session not found")
+
+    rows = fetch_all_recordings(session_id)
+
+    return [row_to_recording(row) for row in rows]
+
+
+@app.get("/groups/{group_id}/sessions/{session_id}/recordings/{recording_id}")
+def get_recording(group_id: int, session_id: int, recording_id: int):
+    return require_recording(group_id, session_id, recording_id)
+
+
+@app.get("/groups/{group_id}/sessions/{session_id}/recordings/{recording_id}/audio")
+def play_recording(group_id: int, session_id: int, recording_id: int):
+    recording = require_recording(group_id, session_id, recording_id)
+
+    file_path = UPLOAD_DIR / recording.stored_filename
+
+    if not file_path.is_file():
+        raise HTTPException(404, "Audio not found")
+
+    return FileResponse(path=file_path, media_type=recording.content_type)
+
+
+@app.delete("/groups/{group_id}/sessions/{session_id}/recordings/{recording_id}")
+def remove_recording(group_id: int, session_id: int, recording_id: int):
+    recording = require_recording(group_id, session_id, recording_id)
+
+    file_path = UPLOAD_DIR / recording.stored_filename
+
+    delete_recording(session_id, recording_id)
+
+    file_path.unlink(missing_ok=True)
+
+    return {"message": "Recording deleted successfully"}

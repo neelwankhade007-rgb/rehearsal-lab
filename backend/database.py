@@ -10,6 +10,7 @@ def get_connection():
     return connection
 
 
+# Groups Table
 cursor.execute("""
     CREATE TABLE IF NOT EXISTS groups (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -19,6 +20,7 @@ cursor.execute("""
 """)
 
 
+# Members Table
 cursor.execute("""
     CREATE TABLE IF NOT EXISTS members (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -31,6 +33,7 @@ cursor.execute("""
 """)
 
 
+# Sessions Table
 cursor.execute("""
     CREATE TABLE IF NOT EXISTS sessions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -47,6 +50,7 @@ cursor.execute("""
 """)
 
 
+# Recordings Table
 cursor.execute("""
     CREATE TABLE IF NOT EXISTS recordings (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -61,9 +65,28 @@ cursor.execute("""
     )
 """)
 
+
+# Feedback Table
+cursor.execute("""
+    CREATE TABLE IF NOT EXISTS feedback (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        recording_id INTEGER NOT NULL,
+        timestamp_seconds REAL NOT NULL
+            CHECK(timestamp_seconds >= 0),
+        comment TEXT NOT NULL,
+        is_resolved INTEGER NOT NULL DEFAULT 0
+            CHECK(is_resolved IN (0, 1)),
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (recording_id) REFERENCES recordings(id)
+            ON DELETE CASCADE
+    )
+""")
+
 connection.commit()
 connection.close()
 
+
+# GROUPS FUNCTIONS -----------------------------------
 
 def insert_group(name: str, description: str) -> int:
     connection = get_connection()
@@ -160,6 +183,8 @@ def insert_member(group_id: int, name: str, role: str):
     return member_id
 
 
+# MEMBERS FUNCTIONS -----------------------------------
+
 def fetch_all_members(group_id: int):
     connection = get_connection()
     cursor = connection.cursor()
@@ -216,6 +241,8 @@ def delete_member(group_id: int, member_id: int):
 
     return affected_rows
 
+
+# SESSION FUNCTIONS -----------------------------------
 
 def insert_session(group_id: int, title: str, description: str, scheduled_at: str):
     connection = get_connection()
@@ -299,6 +326,8 @@ def delete_session(group_id: int, session_id: int):
     return affected_rows
 
 
+# RECORDINGS FUNCTIONS -----------------------------------
+
 def insert_recording(session_id: int, original_filename: str,
                      stored_filename: str, file_size: int,
                      content_type: str):
@@ -355,6 +384,87 @@ def delete_recording(session_id: int, recording_id: int):
             "DELETE FROM recordings WHERE session_id = ? AND id = ?",
             (session_id, recording_id)
         )
+        connection.commit()
+        return cursor.rowcount
+    finally:
+        connection.close()
+
+
+# FEEDBACK FUNCTIONS -----------------------------------
+
+def insert_feedback(recording_id: int, timestamp_seconds: float,
+                    comment: str):
+    connection = get_connection()
+
+    try:
+        cursor = connection.execute(
+            """INSERT INTO feedback
+            (recording_id, timestamp_seconds, comment)
+            VALUES (?, ?, ?)""",
+            (recording_id, timestamp_seconds, comment)
+        )
+
+        connection.commit()
+        return cursor.lastrowid
+    finally:
+        connection.close()
+
+
+def fetch_all_feedback(recording_id: int):
+    connection = get_connection()
+
+    try:
+        return connection.execute(
+            """SELECT * FROM feedback
+            WHERE recording_id = ?
+            ORDER BY timestamp_seconds ASC""",
+            (recording_id,)
+        ).fetchall()
+    finally:
+        connection.close()
+
+
+def fetch_feedback(recording_id: int, feedback_id: int):
+    connection = get_connection()
+
+    try:
+        return connection.execute(
+            "SELECT * FROM feedback WHERE recording_id = ? AND id = ?",
+            (recording_id, feedback_id)
+        ).fetchone()
+    finally:
+        connection.close()
+
+
+def update_feedback(recording_id: int, feedback_id: int,
+                    timestamp_seconds: float, comment: str,
+                    is_resolved: bool):
+    connection = get_connection()
+
+    try:
+        cursor = connection.execute(
+            """UPDATE feedback
+            SET timestamp_seconds = ?, comment = ?, is_resolved = ?
+            WHERE recording_id = ? AND id = ?""",
+            (timestamp_seconds, comment, int(is_resolved),
+             recording_id, feedback_id)
+        )
+
+        connection.commit()
+        return cursor.rowcount
+    finally:
+        connection.close()
+
+
+def delete_feedback(recording_id: int, feedback_id: int):
+    connection = get_connection()
+
+    try:
+        cursor = connection.execute(
+            "DELETE FROM feedback WHERE recording_id = ? AND id = ?",
+            (recording_id, feedback_id)
+        )
+
         connection.commit()
         return cursor.rowcount
     finally:

@@ -442,6 +442,29 @@ def fetch_feedback(recording_id: int, feedback_id: int):
         connection.close()
 
 
+def update_feedback(
+    recording_id: int,
+    feedback_id: int,
+    timestamp_seconds: float,
+    comment: str,
+    is_resolved: bool,
+):
+    connection = get_connection()
+
+    try:
+        cursor = connection.execute(
+            """UPDATE feedback
+            SET timestamp_seconds = ?, comment = ?, is_resolved = ?
+            WHERE recording_id = ? AND id = ?""",
+            (timestamp_seconds, comment, int(is_resolved), recording_id, feedback_id),
+        )
+
+        connection.commit()
+        return cursor.rowcount
+    finally:
+        connection.close()
+
+
 def update_feedback_status(recording_id: int, feedback_id: int, is_resolved: bool):
     connection = get_connection()
 

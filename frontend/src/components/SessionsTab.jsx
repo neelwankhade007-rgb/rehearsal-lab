@@ -82,7 +82,7 @@ export default function SessionsTab({
                     </button>
                   </td>
                   <td className="px-gutter-md py-gutter-sm font-mono text-mono-sm text-on-surface-variant tabular-nums">
-                    {formatDateTime(session.scheduledAt)}
+                    {formatDateTime(session.scheduled_at ?? session.scheduledAt)}
                   </td>
                   <td className="px-gutter-md py-gutter-sm">
                     <span

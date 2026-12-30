@@ -56,16 +56,18 @@ export default function RecordingCard({
         onLoadedMetadata={(e) => setCurrentTime(e.currentTarget.currentTime)}
       />
 
-      {groupId != null && sessionId != null && recording.id != null && (
-        <RecordingFeedback
-          groupId={groupId}
-          sessionId={sessionId}
-          recordingId={recording.id}
-          currentTime={currentTime}
-          onSeek={handleSeek}
-          onRequestDelete={onRequestDeleteFeedback}
-        />
-      )}
+      {Number.isInteger(Number(groupId)) &&
+        Number.isInteger(Number(sessionId)) &&
+        Number.isInteger(Number(recording.id)) && (
+          <RecordingFeedback
+            groupId={groupId}
+            sessionId={sessionId}
+            recordingId={recording.id}
+            currentTime={currentTime}
+            onSeek={handleSeek}
+            onRequestDelete={onRequestDeleteFeedback}
+          />
+        )}
     </div>
   );
 }

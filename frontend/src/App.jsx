@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import ConfirmDialog from './components/ConfirmDialog';
 import ErrorBanner from './components/ErrorBanner';
 import GroupDetailsView from './components/GroupDetailsView';
@@ -8,11 +8,41 @@ import MobileHeader from './components/MobileHeader';
 import SessionDetailView from './components/SessionDetailView';
 import SessionDialog from './components/SessionDialog';
 import Sidebar from './components/Sidebar';
-import { loadState, saveState } from './services/storage';
+import { api } from './services/api';
+
+const SELECTION_KEY = 'rehearsal_lab_selection_v1';
+
+function loadSelection() {
+  try {
+    const raw = localStorage.getItem(SELECTION_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
 
 export default function App() {
-  const [state, setState] = useState(() => loadState());
-  const [view, setView] = useState('group');
+  const initialSelection = loadSelection();
+
+  const [groups, setGroups] = useState([]);
+  const [selectedGroupId, setSelectedGroupId] = useState(
+    initialSelection.selectedGroupId ?? null
+  );
+  const [selectedSessionId, setSelectedSessionId] = useState(
+    initialSelection.selectedSessionId ?? null
+  );
+  const [activeTab, setActiveTab] = useState(
+    initialSelection.activeTab === 'sessions' ? 'sessions' : 'members'
+  );
+  const [view, setView] = useState(
+    initialSelection.view === 'session' ? 'session' : 'group'
+  );
+
+  const [members, setMembers] = useState([]);
+  const [sessions, setSessions] = useState([]);
+  const [recordings, setRecordings] = useState([]);
+
+  const [loading, setLoading] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -26,229 +56,217 @@ export default function App() {
     payload: null,
   });
 
-  const objectUrlsRef = useRef(new Map());
-
   useEffect(() => {
-    saveState(state);
-  }, [state]);
+    try {
+      localStorage.setItem(
+        SELECTION_KEY,
+        JSON.stringify({ selectedGroupId, selectedSessionId, activeTab, view })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [selectedGroupId, selectedSessionId, activeTab, view]);
 
-  useEffect(() => {
-    const urls = objectUrlsRef.current;
-    return () => {
-      urls.forEach((url) => URL.revokeObjectURL(url));
-      urls.clear();
-    };
+  const loadGroups = useCallback(async () => {
+    setLoading(true);
+    setErrorMessage('');
+    try {
+      const data = await api.listGroups();
+      setGroups(data);
+      setSelectedGroupId((prev) =>
+        data.some((g) => g.id === prev) ? prev : data[0]?.id ?? null
+      );
+    } catch (err) {
+      setErrorMessage(err.message || 'Unable to load groups.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const selectedGroup =
-    state.groups.find((g) => g.id === state.selectedGroupId) ?? state.groups[0] ?? null;
+  useEffect(() => {
+    loadGroups();
+  }, [loadGroups]);
 
-  const selectedSession =
-    selectedGroup?.sessions?.find((s) => s.id === state.selectedSessionId) ?? null;
+  const loadGroupDetails = useCallback(async (groupId) => {
+    if (groupId == null) {
+      setMembers([]);
+      setSessions([]);
+      return;
+    }
+    try {
+      const [memberRows, sessionRows] = await Promise.all([
+        api.listMembers(groupId),
+        api.listSessions(groupId),
+      ]);
+      setMembers(memberRows);
+      setSessions(sessionRows);
+      setSelectedSessionId((prev) =>
+        sessionRows.some((s) => s.id === prev) ? prev : null
+      );
+    } catch (err) {
+      setErrorMessage(err.message || 'Unable to load group details.');
+    }
+  }, []);
+
+  useEffect(() => {
+    loadGroupDetails(selectedGroupId);
+  }, [selectedGroupId, loadGroupDetails]);
+
+  const loadRecordings = useCallback(async (groupId, sessionId) => {
+    if (groupId == null || sessionId == null) {
+      setRecordings([]);
+      return;
+    }
+    try {
+      const rows = await api.listRecordings(groupId, sessionId);
+      setRecordings(rows);
+    } catch (err) {
+      setErrorMessage(err.message || 'Unable to load recordings.');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (view === 'session') {
+      loadRecordings(selectedGroupId, selectedSessionId);
+    }
+  }, [view, selectedGroupId, selectedSessionId, loadRecordings]);
+
+  const selectedGroup =
+    groups.find((g) => g.id === selectedGroupId) ?? groups[0] ?? null;
+  const selectedSessionBase =
+    sessions.find((s) => s.id === selectedSessionId) ?? null;
+
+  const groupWithDetails = selectedGroup
+    ? { ...selectedGroup, members, sessions }
+    : null;
+  const sessionWithRecordings = selectedSessionBase
+    ? { ...selectedSessionBase, recordings }
+    : null;
 
   function handleSelectGroup(groupId) {
-    setState((prev) => ({
-      ...prev,
-      selectedGroupId: groupId,
-      selectedSessionId: null,
-    }));
+    setSelectedGroupId(groupId);
+    setSelectedSessionId(null);
     setView('group');
     setIsMobileMenuOpen(false);
     setErrorMessage('');
   }
 
-  function handleSaveGroup({ name, description }) {
-    if (groupDialogState.target) {
-      const targetId = groupDialogState.target.id;
-      setState((prev) => ({
-        ...prev,
-        groups: prev.groups.map((g) =>
-          g.id === targetId ? { ...g, name, description } : g
-        ),
-      }));
-    } else {
-      const newGroup = {
-        id: `grp_${Date.now()}`,
-        name,
-        description,
-        members: [],
-        sessions: [],
-      };
-      setState((prev) => ({
-        ...prev,
-        groups: [...prev.groups, newGroup],
-        selectedGroupId: newGroup.id,
-        selectedSessionId: null,
-        activeTab: 'members',
-      }));
-      setView('group');
-    }
-    setGroupDialogState({ open: false, target: null });
-  }
-
-  function handleSaveMember({ name, role }) {
-    if (!selectedGroup) return;
-    setState((prev) => ({
-      ...prev,
-      groups: prev.groups.map((g) => {
-        if (g.id !== selectedGroup.id) return g;
-        const members = g.members || [];
-        if (memberDialogState.target) {
-          return {
-            ...g,
-            members: members.map((m) =>
-              m.id === memberDialogState.target.id ? { ...m, name, role } : m
-            ),
-          };
-        }
-        return {
-          ...g,
-          members: [...members, { id: `mem_${Date.now()}`, name, role }],
-        };
-      }),
-    }));
-    setMemberDialogState({ open: false, target: null });
-  }
-
-  function handleSaveSession({ title, description, scheduledAt, status }) {
-    if (!selectedGroup) return;
-    setState((prev) => ({
-      ...prev,
-      groups: prev.groups.map((g) => {
-        if (g.id !== selectedGroup.id) return g;
-        const sessions = g.sessions || [];
-        if (sessionDialogState.target) {
-          return {
-            ...g,
-            sessions: sessions.map((s) =>
-              s.id === sessionDialogState.target.id
-                ? { ...s, title, description, scheduledAt, status }
-                : s
-            ),
-          };
-        }
-        return {
-          ...g,
-          sessions: [
-            ...sessions,
-            {
-              id: `ses_${Date.now()}`,
-              title,
-              description,
-              scheduledAt,
-              status,
-              recordings: [],
-            },
-          ],
-        };
-      }),
-    }));
-    setSessionDialogState({ open: false, target: null });
-  }
-
-  function handleUploadRecording(file) {
-    if (!selectedGroup || !selectedSession) return;
-    if (!file.type.startsWith('audio/')) {
-      setErrorMessage('Please select a valid audio file.');
-      return;
-    }
-
-    const recId = `rec_${Date.now()}`;
-    objectUrlsRef.current.set(recId, URL.createObjectURL(file));
-
-    const newRecording = {
-      id: recId,
-      name: file.name,
-      size: file.size,
-      uploadedAt: new Date().toLocaleString(undefined, {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      }),
-    };
-
-    setState((prev) => ({
-      ...prev,
-      groups: prev.groups.map((g) => {
-        if (g.id !== selectedGroup.id) return g;
-        return {
-          ...g,
-          sessions: (g.sessions || []).map((s) =>
-            s.id === selectedSession.id
-              ? { ...s, recordings: [...(s.recordings || []), newRecording] }
-              : s
-          ),
-        };
-      }),
-    }));
+  async function handleSaveGroup({ name, description }) {
     setErrorMessage('');
-  }
-
-  function handleConfirmDelete() {
-    const payload = confirmState.payload;
-    if (!payload) return;
-
-    if (payload.type === 'group') {
-      setState((prev) => {
-        const remaining = prev.groups.filter((g) => g.id !== payload.id);
-        return {
-          ...prev,
-          groups: remaining,
-          selectedGroupId: remaining[0]?.id ?? null,
-          selectedSessionId: null,
-        };
-      });
-      setView('group');
-    } else if (payload.type === 'member' && selectedGroup) {
-      setState((prev) => ({
-        ...prev,
-        groups: prev.groups.map((g) =>
-          g.id === selectedGroup.id
-            ? { ...g, members: (g.members || []).filter((m) => m.id !== payload.id) }
-            : g
-        ),
-      }));
-    } else if (payload.type === 'session' && selectedGroup) {
-      setState((prev) => ({
-        ...prev,
-        selectedSessionId:
-          prev.selectedSessionId === payload.id ? null : prev.selectedSessionId,
-        groups: prev.groups.map((g) =>
-          g.id === selectedGroup.id
-            ? { ...g, sessions: (g.sessions || []).filter((s) => s.id !== payload.id) }
-            : g
-        ),
-      }));
-      if (view === 'session') {
+    try {
+      if (groupDialogState.target) {
+        const updated = await api.updateGroup(groupDialogState.target.id, {
+          name,
+          description,
+        });
+        setGroups((prev) => prev.map((g) => (g.id === updated.id ? updated : g)));
+      } else {
+        const created = await api.createGroup({ name, description });
+        setGroups((prev) => [...prev, created]);
+        setSelectedGroupId(created.id);
+        setSelectedSessionId(null);
+        setActiveTab('members');
         setView('group');
       }
-    } else if (payload.type === 'recording' && selectedGroup && selectedSession) {
-      const existingUrl = objectUrlsRef.current.get(payload.id);
-      if (existingUrl) {
-        URL.revokeObjectURL(existingUrl);
-        objectUrlsRef.current.delete(payload.id);
-      }
-      setState((prev) => ({
-        ...prev,
-        groups: prev.groups.map((g) => {
-          if (g.id !== selectedGroup.id) return g;
-          return {
-            ...g,
-            sessions: (g.sessions || []).map((s) =>
-              s.id === selectedSession.id
-                ? {
-                    ...s,
-                    recordings: (s.recordings || []).filter((r) => r.id !== payload.id),
-                  }
-                : s
-            ),
-          };
-        }),
-      }));
-    } else if (payload.type === 'feedback' && typeof payload.execute === 'function') {
-      payload.execute();
+      setGroupDialogState({ open: false, target: null });
+    } catch (err) {
+      setErrorMessage(err.message || 'Unable to save group.');
     }
+  }
 
+  async function handleSaveMember({ name, role }) {
+    if (!selectedGroup) return;
+    setErrorMessage('');
+    try {
+      if (memberDialogState.target) {
+        const updated = await api.updateMember(
+          selectedGroup.id,
+          memberDialogState.target.id,
+          { name, role }
+        );
+        setMembers((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
+      } else {
+        const created = await api.createMember(selectedGroup.id, { name, role });
+        setMembers((prev) => [...prev, created]);
+      }
+      setMemberDialogState({ open: false, target: null });
+    } catch (err) {
+      setErrorMessage(err.message || 'Unable to save member.');
+    }
+  }
+
+  async function handleSaveSession({ title, description, scheduledAt, status }) {
+    if (!selectedGroup) return;
+    setErrorMessage('');
+    try {
+      const scheduledIso = new Date(scheduledAt).toISOString();
+      if (sessionDialogState.target) {
+        const updated = await api.updateSession(
+          selectedGroup.id,
+          sessionDialogState.target.id,
+          { title, description, scheduled_at: scheduledIso, status }
+        );
+        setSessions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+      } else {
+        const created = await api.createSession(selectedGroup.id, {
+          title,
+          description,
+          scheduled_at: scheduledIso,
+        });
+        setSessions((prev) => [...prev, created]);
+      }
+      setSessionDialogState({ open: false, target: null });
+    } catch (err) {
+      setErrorMessage(err.message || 'Unable to save session.');
+    }
+  }
+
+  async function handleUploadRecording(file) {
+    if (!selectedGroup || !selectedSessionBase) return;
+    setErrorMessage('');
+    try {
+      await api.uploadRecording(selectedGroup.id, selectedSessionBase.id, file);
+      await loadRecordings(selectedGroup.id, selectedSessionBase.id);
+    } catch (err) {
+      setErrorMessage(err.message || 'Unable to upload recording.');
+    }
+  }
+
+  async function handleConfirmDelete() {
+    const payload = confirmState.payload;
+    if (!payload) return;
     setConfirmState({ open: false, title: '', message: '', payload: null });
+    setErrorMessage('');
+
+    try {
+      if (payload.type === 'group') {
+        await api.deleteGroup(payload.id);
+        const remaining = groups.filter((g) => g.id !== payload.id);
+        setGroups(remaining);
+        setSelectedGroupId(remaining[0]?.id ?? null);
+        setSelectedSessionId(null);
+        setView('group');
+      } else if (payload.type === 'member' && selectedGroup) {
+        await api.deleteMember(selectedGroup.id, payload.id);
+        setMembers((prev) => prev.filter((m) => m.id !== payload.id));
+      } else if (payload.type === 'session' && selectedGroup) {
+        await api.deleteSession(selectedGroup.id, payload.id);
+        setSessions((prev) => prev.filter((s) => s.id !== payload.id));
+        if (selectedSessionId === payload.id) {
+          setSelectedSessionId(null);
+        }
+        if (view === 'session') {
+          setView('group');
+        }
+      } else if (payload.type === 'recording' && selectedGroup && selectedSessionBase) {
+        await api.deleteRecording(selectedGroup.id, selectedSessionBase.id, payload.id);
+        setRecordings((prev) => prev.filter((r) => r.id !== payload.id));
+      } else if (payload.type === 'feedback' && typeof payload.execute === 'function') {
+        await payload.execute();
+      }
+    } catch (err) {
+      setErrorMessage(err.message || 'Unable to delete record.');
+    }
   }
 
   return (
@@ -259,7 +277,7 @@ export default function App() {
       />
 
       <Sidebar
-        groups={state.groups}
+        groups={groups}
         selectedGroupId={selectedGroup?.id ?? null}
         isMobileOpen={isMobileMenuOpen}
         onCloseMobile={() => setIsMobileMenuOpen(false)}
@@ -276,25 +294,39 @@ export default function App() {
         <div className="max-w-5xl mx-auto flex flex-col gap-gutter-lg">
           <ErrorBanner message={errorMessage} onDismiss={() => setErrorMessage('')} />
 
-          {view === 'session' ? (
+          {loading ? (
+            <section
+              aria-live="polite"
+              className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-xl flex flex-col items-center justify-center gap-gutter-sm text-center"
+            >
+              <span
+                className="material-symbols-outlined text-headline-lg text-on-surface-variant"
+                aria-hidden="true"
+              >
+                hourglass_empty
+              </span>
+              <p className="font-body text-body-md text-on-surface-variant">
+                Loading group details...
+              </p>
+            </section>
+          ) : view === 'session' ? (
             <SessionDetailView
               groupId={selectedGroup?.id ?? null}
-              session={selectedSession}
-              objectUrls={objectUrlsRef.current}
+              session={sessionWithRecordings}
               onBack={() => {
                 setView('group');
-                setState((prev) => ({ ...prev, activeTab: 'sessions' }));
+                setActiveTab('sessions');
               }}
               onEditSession={() =>
-                setSessionDialogState({ open: true, target: selectedSession })
+                setSessionDialogState({ open: true, target: selectedSessionBase })
               }
               onDeleteSession={() => {
-                if (!selectedSession) return;
+                if (!selectedSessionBase) return;
                 setConfirmState({
                   open: true,
                   title: 'Delete session?',
-                  message: `Delete "${selectedSession.title}" and its recordings?`,
-                  payload: { type: 'session', id: selectedSession.id },
+                  message: `Delete "${selectedSessionBase.title}" and its recordings?`,
+                  payload: { type: 'session', id: selectedSessionBase.id },
                 });
               }}
               onUploadRecording={handleUploadRecording}
@@ -315,7 +347,7 @@ export default function App() {
                 })
               }
             />
-          ) : !selectedGroup ? (
+          ) : !groupWithDetails ? (
             <section className="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-xl flex flex-col items-center justify-center gap-gutter-md text-center">
               <div className="w-10 h-10 rounded-md bg-surface-container-low border border-outline-variant flex items-center justify-center text-on-surface-variant">
                 <span className="material-symbols-outlined text-headline-md" aria-hidden="true">
@@ -344,9 +376,9 @@ export default function App() {
             </section>
           ) : (
             <GroupDetailsView
-              group={selectedGroup}
-              activeTab={state.activeTab}
-              onTabChange={(tab) => setState((prev) => ({ ...prev, activeTab: tab }))}
+              group={groupWithDetails}
+              activeTab={activeTab}
+              onTabChange={setActiveTab}
               onEditGroup={() =>
                 setGroupDialogState({ open: true, target: selectedGroup })
               }
@@ -372,7 +404,7 @@ export default function App() {
               }
               onCreateSession={() => setSessionDialogState({ open: true, target: null })}
               onOpenSession={(sessionId) => {
-                setState((prev) => ({ ...prev, selectedSessionId: sessionId }));
+                setSelectedSessionId(sessionId);
                 setView('session');
               }}
               onEditSession={(session) =>

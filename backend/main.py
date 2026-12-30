@@ -13,6 +13,7 @@ from database import (
     fetch_all_groups,
     fetch_all_members,
     fetch_all_recordings,
+    fetch_all_sessions,
     fetch_feedback,
     fetch_group,
     fetch_member,
@@ -23,6 +24,7 @@ from database import (
     insert_member,
     insert_recording,
     insert_session,
+    update_feedback,
     update_feedback_status,
     update_group,
     update_member,
@@ -274,6 +276,16 @@ def create_session(group_id: int, session: SessionCreate):
     return row_to_session(row)
 
 
+@app.get("/groups/{group_id}/sessions")
+def get_all_sessions(group_id: int):
+    if fetch_group(group_id) is None:
+        raise HTTPException(404, "Group not found")
+
+    rows = fetch_all_sessions(group_id)
+
+    return [row_to_session(row) for row in rows]
+
+
 @app.get("/groups/{group_id}/sessions/{session_id}")
 def get_session(group_id: int, session_id: int):
     row = fetch_session(group_id, session_id)
@@ -461,7 +473,6 @@ def create_feedback(
     return row_to_feedback(fetch_feedback(recording_id, feedback_id))
 
 
-@app.get(FEEDBACK_ROUTE)
 @app.get(FEEDBACK_ROUTE)
 def get_all_feedback(group_id: int, session_id: int, recording_id: int):
 

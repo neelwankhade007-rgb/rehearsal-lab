@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 
+function toDateTimeLocal(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value).slice(0, 16);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
+    date.getHours()
+  )}:${pad(date.getMinutes())}`;
+}
+
 export default function SessionDialog({ open, initialSession, onClose, onSave }) {
   const dialogRef = useRef(null);
   const [title, setTitle] = useState('');
@@ -11,7 +21,9 @@ export default function SessionDialog({ open, initialSession, onClose, onSave })
     if (open) {
       setTitle(initialSession?.title ?? '');
       setDescription(initialSession?.description ?? '');
-      setScheduledAt(initialSession?.scheduledAt ?? '');
+      setScheduledAt(
+        toDateTimeLocal(initialSession?.scheduled_at ?? initialSession?.scheduledAt)
+      );
       setStatus(initialSession?.status ?? 'scheduled');
     }
   }, [open, initialSession]);
